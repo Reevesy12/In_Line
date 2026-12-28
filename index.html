@@ -57,7 +57,7 @@ input[type=date]{padding:0 8px;font-size:16px;min-width:0}
 .btn.plain{background:#fff;color:var(--ink);border:1.5px solid #8A9A92}
 .btn.danger{background:#fff;color:var(--stop);border:1.5px solid var(--stop)}
 /* hitting screen */
-.hit{height:100%;display:flex;flex-direction:column;max-width:560px;margin:0 auto}
+.hit{position:relative;height:100%;display:flex;flex-direction:column;max-width:560px;margin:0 auto}
 .meta{display:flex;align-items:center;gap:10px;padding:8px 12px 0;color:var(--muted);font-size:16px;flex:none}
 .meta{gap:4px}
 .meta div{flex:1;min-width:0;line-height:1.25;min-height:40px;display:flex;flex-direction:column;justify-content:center}
@@ -75,9 +75,12 @@ input[type=date]{padding:0 8px;font-size:16px;min-width:0}
 .shots{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:var(--turf);gap:1px;padding:0 0 2px;flex:none}
 .shot{height:92px;background:#fff;font-weight:700;font-size:min(16px,4vw);line-height:1.12;padding:0;border-top:6px solid var(--c)}
 .shot:active{background:#DDE8E2}
-.under{display:flex;gap:10px;align-items:center;padding:8px 12px;flex:none;min-height:64px}
-.under p{flex:1;font-size:16px;line-height:1.2}
-.under button{height:48px;padding:0 22px;border-radius:8px;border:1.5px solid #8A9A92;background:#fff;font-weight:700;flex:none}
+.under{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px 12px;flex:none}
+.under button{height:52px;padding:0;border-radius:8px;font-weight:700;font-size:16px;line-height:1.15}
+.mis{border:1.5px solid #8A9A92;background:#fff}
+.mis:active{background:#DDE8E2}
+.mis span{display:block;font-weight:600;color:var(--muted)}
+#undo{border:1.5px solid var(--go);color:var(--go);margin-left:8px}
 button:disabled{opacity:.4;cursor:default}
 /* results */
 .club-result{background:#fff;border-top:3px solid var(--ink);padding:12px 10px 10px;margin-top:18px}
@@ -90,6 +93,16 @@ button:disabled{opacity:.4;cursor:default}
 .plot b.zero{color:var(--muted);font-weight:500}
 .plot i{display:block;width:24px;background:var(--c);border-radius:4px 4px 0 0}
 .bars small{font-size:14px;line-height:1.12;padding-top:5px;font-weight:600;color:var(--muted)}
+.cap{font-size:15px;color:var(--muted)}
+.tbl{width:100%;border-collapse:collapse;margin-top:10px;font-size:16px}
+.tbl th,.tbl td{text-align:right;padding:6px 4px;border-top:1px solid var(--line);font-weight:500;font-variant-numeric:tabular-nums}
+.tbl thead th{border-top:0;color:var(--muted);font-weight:600;font-size:15px;padding-top:0}
+.tbl th:first-child{text-align:left}
+.tbl tbody th{font-weight:600}
+.tbl th,.tbl td{white-space:nowrap}
+.tbl td.ch{font-weight:700}
+.tbl .sq{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--c);margin-right:8px}
+.lead{font-size:18px;font-weight:700;line-height:1.3;margin-top:4px}
 .range{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
 .link{color:var(--go);font-weight:700;min-height:44px;padding:0}
 .list{list-style:none;padding:0;margin-top:14px;background:#fff;border-top:3px solid var(--ink)}
@@ -153,8 +166,8 @@ dialog h2:focus{outline:0}
 dialog .field{margin-top:14px}
 dialog .btn{margin-top:18px}
 dialog .btn+.btn{margin-top:10px}
-@media (max-height:620px){.shot{height:76px}.club{height:40px}.turf{min-height:96px}.under{min-height:56px;padding:4px 12px}.under button{height:44px}}
-@media (max-width:345px){.shot{font-size:12.5px}.bars small{font-size:12.5px}}
+@media (max-height:620px){.shot{height:76px}.club{height:40px}.turf{min-height:96px}.under{padding:4px 12px}.under button{height:44px}}
+@media (max-width:345px){.shot{font-size:12.5px}.bars small{font-size:12.5px}.under button{font-size:15px}}
 </style>
 </head>
 <body>
@@ -168,7 +181,10 @@ dialog .btn+.btn{margin-top:10px}
 'use strict';
 const KEY='on-line-range-v1';
 const CLUBS=[['DR','Driver'],['3H','3 Hybrid'],['4i','4 Iron'],['5i','5 Iron'],['6i','6 Iron'],['7i','7 Iron'],['8i','8 Iron'],['9i','9 Iron'],['PW','Pitching Wedge'],['GW','Gap Wedge'],['SW','Sand Wedge'],['LW','Lob Wedge']];
-const SHOTS=['Block Left','Big Draw','Draw','Straight','Fade','Big Fade','Block Right'];
+const SHOTS=['Pull','Big Draw','Draw','Straight','Fade','Big Fade','Block'];
+/* Mishits are stored as shots 7, 8 and 9. A session has mis:true if mishits could be recorded in it. */
+const MIS=['Thinned','Chunked','Shank'];
+const shotName=i=>i<7?SHOTS[i]:MIS[i-7];
 const WINDS=['Behind','Left to Right','Headwind','Right to Left','No wind'];
 const COL=i=>i<3?'var(--left)':i>3?'var(--right)':'var(--mid)';
 const LIGHT=i=>i<3?'#9CCBFF':i>3?'#FFC08A':'#FFFFFF';
@@ -213,10 +229,20 @@ function midnight(){
   return false;
 }
 const windText=s=>s.winds.join(', then ');
-function tally(sessions){
-  const t={};
-  for(const s of sessions)for(const [c,i] of s.shots){(t[c]=t[c]||[0,0,0,0,0,0,0])[i]++}
-  return t;
+/* a: balls per shot (0-6 flights, 7-9 mishits). m and mn: the same, from sessions that tracked mishits. */
+function stat(sessions,club){
+  const o={a:Array(10).fill(0),m:Array(10).fill(0),all:0,clean:0,mn:0,used:0};
+  for(const s of sessions){
+    let hit=false;
+    for(const [c,i] of s.shots)if(club==='ALL'||c===club){hit=true;o.a[i]++;o.all++;if(i<7)o.clean++;if(s.mis){o.m[i]++;o.mn++}}
+    if(hit)o.used++;
+  }
+  o.pc=i=>o.clean?Math.round(o.a[i]/o.clean*100):0;
+  const part=(...x)=>o.clean?Math.round(x.reduce((n,i)=>n+o.a[i],0)/o.clean*100):0;
+  o.play=part(2,3,4);o.side=[part(0,1,2),part(3),part(4,5,6)];
+  const clean=o.mn-o.m[7]-o.m[8]-o.m[9];
+  o.mis=[['Clean strikes',clean],...MIS.map((n,i)=>[n,o.m[7+i]])].map(([n,v])=>[n,v,o.mn?Math.round(v/o.mn*100):0]);
+  return o;
 }
 
 /* Sessions saved before notes existed have no feel or notes: read them as blank */
@@ -271,7 +297,7 @@ function pageStart(){
     if(!loc){$('#loc').focus();return}
     if(!form.wind)return;
     if(active()){render();return}
-    db.sessions.push({id:Date.now().toString(36),date:today(),start:Date.now(),end:null,location:loc,winds:[form.wind],windAt:0,feel:form.feel.trim(),notes:'',shots:[]});
+    db.sessions.push({id:Date.now().toString(36),date:today(),start:Date.now(),end:null,location:loc,winds:[form.wind],windAt:0,mis:true,feel:form.feel.trim(),notes:'',shots:[]});
     if(save()){form={location:'',wind:'',feel:''};last='';
       if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
       render()}
@@ -287,7 +313,7 @@ function flight(i,w,h){
 function drawTurf(hitIdx){
   const el=$('.turf');if(!el)return;
   const s=active();if(!s)return;
-  const w=el.clientWidth,h=el.clientHeight,t=tally([s])[db.club]||[0,0,0,0,0,0,0],n=t.reduce((a,b)=>a+b,0);
+  const w=el.clientWidth,h=el.clientHeight,st=stat([s],db.club),t=st.a,n=st.clean;
   let o='';
   for(let i=0;i<7;i++){
     const x=(i+.5)*w/7,share=n?t[i]/n:0;
@@ -297,7 +323,8 @@ function drawTurf(hitIdx){
   o+='<circle cx="'+w/2+'" cy="'+(h-16)+'" r="6" fill="#fff"/>';
   el.querySelector('svg').innerHTML=o;
   el.querySelector('.name').textContent=clubName(db.club);
-  el.querySelector('.balls').textContent=balls(n);
+  el.querySelector('.balls').textContent=balls(st.all);
+  document.querySelectorAll('.mis').forEach(b=>{b.querySelector('span').textContent=t[b.dataset.i]});
   if(hitIdx!=null&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
     const p=$('#f'+hitIdx),L=p.getTotalLength(),c=document.createElementNS('http://www.w3.org/2000/svg','circle');
     c.setAttribute('r',6);c.setAttribute('fill','#fff');el.querySelector('svg').append(c);
@@ -311,7 +338,7 @@ function refreshHit(hitIdx){
   const s=active();
   document.querySelectorAll('.club').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===db.club));
   $('#undo').disabled=!s.shots.length;
-  $('#last').textContent=last||(s.shots.length?balls(s.shots.length)+' this session':'Pick a club, then tap each ball flight.');
+  $('#last').textContent=last;
   drawTurf(hitIdx);
 }
 function pageHit(s){
@@ -320,24 +347,26 @@ function pageHit(s){
     '<div class="clubs" role="group" aria-label="Club">'+CLUBS.map(c=>'<button class="club" data-c="'+c[0]+'" aria-label="'+c[1]+'">'+c[0]+'</button>').join('')+'</div>'+
     '<div class="turf"><svg aria-hidden="true"></svg><div class="name"></div><div class="balls"></div></div>'+
     '<div class="shots" role="group" aria-label="Ball flight">'+SHOTS.map((n,i)=>'<button class="shot" data-i="'+i+'" style="--c:'+COL(i)+'">'+n.replace(' ','<br>')+'</button>').join('')+'</div>'+
-    '<div class="under"><p id="last" role="status"></p><button id="undo">Undo</button></div></div>';
+    '<div class="under" role="group" aria-label="Mishits and undo">'+MIS.map((n,i)=>'<button class="mis" data-i="'+(7+i)+'">'+n+'<span>0</span></button>').join('')+'<button id="undo">Undo</button></div><p id="last" class="sr" role="status"></p></div>';
   const meta=()=>{$('#wt').textContent=s.location+', '+s.winds[s.winds.length-1];$('#ft').textContent=feelOf(active()||s)};meta();
   $('#nts').onclick=()=>editNotes(s.id,meta);
   document.querySelectorAll('.club').forEach(b=>b.onclick=()=>{db.club=b.dataset.c;last='';if(save())refreshHit()});
-  document.querySelectorAll('.shot').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.shot,.mis').forEach(b=>b.onclick=()=>{
     if(midnight()){render();return}
     const cur=active();if(!cur){render();return}
-    cur.shots.push([db.club,+b.dataset.i]);
+    const i=+b.dataset.i;
+    if(!cur.shots.length||i>6)cur.mis=true;
+    cur.shots.push([db.club,i]);
     if(!save()){render();return}
     if(navigator.vibrate)navigator.vibrate(15);
-    last='Saved: '+clubName(db.club)+', '+SHOTS[b.dataset.i];
-    refreshHit(+b.dataset.i);
+    last='Saved: '+clubName(db.club)+', '+shotName(i);
+    refreshHit(i<7?i:null);
   });
   $('#undo').onclick=()=>{
     const cur=active(),x=cur&&cur.shots.pop();if(!x)return;
     db.club=x[0];
     if(!save()){render();return}
-    last='Removed: '+clubName(x[0])+', '+SHOTS[x[1]];refreshHit();
+    last='Removed: '+clubName(x[0])+', '+shotName(x[1]);refreshHit();
   };
   $('#wind').onclick=()=>{
     const cur=active(),now=cur.winds[cur.winds.length-1];
@@ -369,14 +398,18 @@ function pageHit(s){
   watcher=new ResizeObserver(()=>drawTurf());watcher.observe($('.turf'));
 }
 
+function misTable(o){
+  if(!o.mn)return '<p class="cap" style="margin-top:10px">Mishits not tracked</p>';
+  return '<table class="tbl"><thead><tr><th scope="col">Strike</th><th scope="col">Balls</th><th scope="col">% of all balls</th></tr></thead><tbody>'+
+    o.mis.map(([n,v,p])=>'<tr><th scope="row">'+n+'</th><td>'+v+'</td><td>'+p+'%</td></tr>').join('')+'</tbody></table>'+
+    (o.mn<o.all?'<p class="cap">From the '+balls(o.mn)+' in sessions that tracked mishits.</p>':'');
+}
 function results(sessions){
-  const t=tally(sessions);
-  return CLUBS.filter(c=>t[c[0]]).map(c=>{
-    const a=t[c[0]],n=a.reduce((x,y)=>x+y,0);
-    return '<section class="club-result"><h3>'+c[1]+'<span>'+balls(n)+'</span></h3><ul class="bars">'+a.map((v,i)=>{
-      const pc=Math.round(v/n*100);
-      return '<li style="--c:'+COL(i)+'"><div class="plot"><b class="'+(v?'':'zero')+'">'+pc+'%</b>'+(v?'<i style="height:'+Math.max(2,v/n*86)+'px"></i>':'')+'</div><small>'+SHOTS[i].replace(' ','<br>')+'</small></li>'}).join('')+'</ul></section>';
-  }).join('');
+  return CLUBS.map(c=>[c,stat(sessions,c[0])]).filter(([,o])=>o.all).map(([c,o])=>
+    '<section class="club-result"><h3>'+c[1]+'<span>'+balls(o.all)+'</span></h3>'+(o.clean?'<p class="cap">Ball flight, % of clean strikes</p><ul class="bars">'+SHOTS.map((n,i)=>{
+      const v=o.a[i];
+      return '<li style="--c:'+COL(i)+'"><div class="plot"><b class="'+(v?'':'zero')+'">'+o.pc(i)+'%</b>'+(v?'<i style="height:'+Math.max(2,v/o.clean*86)+'px"></i>':'')+'</div><small>'+n.replace(' ','<br>')+'</small></li>'}).join('')+'</ul>':'<p class="cap">No clean strikes, so there is no ball flight to show.</p>')+
+    misTable(o)+'</section>').join('');
 }
 const total=ss=>ss.reduce((n,s)=>n+s.shots.length,0);
 
@@ -427,12 +460,17 @@ function pageAll(){
 const cmp={mode:'dates',club:'ALL',dates:{A:{from:'',to:''},B:{from:'',to:''}},ids:{A:'',B:''}};
 const finished=()=>db.sessions.filter(s=>s.end&&s.shots.length).sort((a,b)=>b.start-a.start);
 const clip=(s,n)=>s.length>n?s.slice(0,n-1).trimEnd()+'…':s;
-function counts(ss){
-  const a=[0,0,0,0,0,0,0];let used=0;
-  for(const s of ss){let hit=false;for(const [c,i] of s.shots)if(cmp.club==='ALL'||c===cmp.club){a[i]++;hit=true}if(hit)used++}
-  const n=a.reduce((x,y)=>x+y,0);
-  return {a,n,used,play:n?Math.round((a[2]+a[3]+a[4])/n*100):null};
+const change=d=>d?(d>0?'+':'−')+Math.abs(d)+'%':'No change';
+function shiftText(a,b,ref){
+  const [l,s,r]=[0,1,2].map(i=>b.side[i]-a.side[i]),top=Math.max(l,s,r);
+  if(top<=0)return 'No shift: the same share went left, straight and right.';
+  if(l===r)return l===top?'Your shots spread out: more went both left and right than in '+ref+'.':'Your shots got straighter: '+s+'% more went straight than in '+ref+'.';
+  if(r===top)return 'Your shots moved right: '+r+'% more went right than in '+ref+'.';
+  if(l===top)return 'Your shots moved left: '+l+'% more went left than in '+ref+'.';
+  return 'Your shots got straighter: '+s+'% more went straight than in '+ref+'.';
 }
+const cmpTable=(word,first,rows)=>'<table class="tbl"><thead><tr><th scope="col">'+first+'</th><th scope="col"><span class="sr">'+word+' </span>A</th><th scope="col"><span class="sr">'+word+' </span>B</th><th scope="col">Change</th></tr></thead><tbody>'+
+  rows.map(([n,x,y,c])=>'<tr><th scope="row">'+(c?'<span class="sq" style="--c:'+c+'"></span>':'')+n+'</th><td>'+(x==null?'–':x+'%')+'</td><td>'+(y==null?'–':y+'%')+'</td><td class="ch">'+(x==null||y==null?'–':change(y-x))+'</td></tr>').join('')+'</tbody></table>';
 function pageCompare(){
   head('Compare');
   const seg=(m,l)=>'<button data-m="'+m+'" aria-pressed="'+(cmp.mode===m)+'">'+l+'</button>';
@@ -474,19 +512,27 @@ function compareOut(){
     if(cmp.ids.A===cmp.ids.B)return say('Session A and Session B are the same. Choose a different one.',true);
     extra=[['A',A[0]],['B',B[0]]].map(([k,s])=>'<section class="panel"><h3>Session '+k+': '+nice(s.date)+'</h3><p>'+esc(s.location)+'</p><dl><dt>Wind</dt><dd>'+esc(windText(s))+'</dd><dt>Main Feel</dt><dd>'+(feelBadge(s)||'None recorded')+'</dd><dt>Session Notes</dt><dd class="notes">'+(esc(notesOf(s))||'None recorded')+'</dd></dl></section>').join('');
   }
-  const a=counts(A),b=counts(B),sess=n=>n+(n===1?' session':' sessions');
-  const col=(k,c)=>'<div><h3><span class="key '+k.toLowerCase()+'"></span>'+word+' '+k+'</h3><p>'+balls(c.n)+'</p><p class="sub">'+sess(c.used)+'</p><p class="big">'+(c.n?c.play+'%':'–')+'</p></div>';
+  const a=stat(A,cmp.club),b=stat(B,cmp.club),sess=n=>n+(n===1?' session':' sessions');
+  const col=(k,c)=>'<div><h3><span class="key '+k.toLowerCase()+'"></span>'+word+' '+k+'</h3><p>'+balls(c.all)+'</p><p class="sub">'+sess(c.used)+'</p><p class="big">'+(c.clean?c.play+'%':'–')+'</p></div>';
   let html=warn+'<section class="panel"><div class="stats">'+col('A',a)+col('B',b)+'</div><p><strong>Playable Corridor</strong> <span class="sub">(Draw + Straight + Fade)</span></p>';
-  if(a.n&&b.n){
+  if(a.clean&&b.clean){
     const d=b.play-a.play;
-    html+='<span class="delta '+(d>0?'up':d<0?'down':'')+'">'+(d>0?'+':d<0?'−':'')+Math.abs(d)+'% Playable</span></section>';
-    const top=Math.max(...a.a.map(v=>v/a.n),...b.a.map(v=>v/b.n));
-    const bar=(k,c,i)=>'<span class="'+k+'"><b class="'+(c.a[i]?'':'zero')+'">'+Math.round(c.a[i]/c.n*100)+'</b>'+(c.a[i]?'<i style="height:'+Math.max(4,c.a[i]/c.n/top*124)+'px"></i>':'')+'</span>';
-    html+='<section class="panel"><h3>'+(what||'All Clubs ')+'dispersion, % of balls</h3><div class="legend"><span><i class="key"></i>'+word+' A</span><span><i class="key b"></i>'+word+' B</span><span><i class="band"></i>Playable</span></div><ul class="bars pairs">'+
-      SHOTS.map((n,i)=>'<li style="--c:'+COL(i)+'"><div class="plot" aria-hidden="true">'+bar('a',a,i)+bar('b',b,i)+'</div><small aria-hidden="true">'+n.replace(' ','<br>')+'</small><span class="sr">'+n+': A '+Math.round(a.a[i]/a.n*100)+'%, B '+Math.round(b.a[i]/b.n*100)+'%</span></li>').join('')+'</ul></section>';
+    html+='<span class="delta '+(d>0?'up':d<0?'down':'')+'">'+(d>0?'+'+d+'% more playable':d<0?-d+'% less playable':'No change')+'</span></section>';
+    html+='<section class="panel"><h3>Left, straight or right</h3><p class="lead" style="font-weight:600">'+shiftText(a,b,word+' A')+'</p>'+
+      cmpTable(word,'% of clean strikes',['Left','Straight','Right'].map((n,i)=>[n,a.side[i],b.side[i],COL(i*3)]))+'</section>';
+    const top=Math.max(...a.a.slice(0,7).map(v=>v/a.clean),...b.a.slice(0,7).map(v=>v/b.clean));
+    const bar=(k,c,i)=>'<span class="'+k+'"><b class="'+(c.a[i]?'':'zero')+'">'+c.pc(i)+'</b>'+(c.a[i]?'<i style="height:'+Math.max(4,c.a[i]/c.clean/top*124)+'px"></i>':'')+'</span>';
+    html+='<section class="panel"><h3>'+(what||'All Clubs ')+'dispersion, % of clean strikes</h3><div class="legend"><span><i class="key"></i>'+word+' A</span><span><i class="key b"></i>'+word+' B</span><span><i class="band"></i>Playable</span></div><ul class="bars pairs">'+
+      SHOTS.map((n,i)=>'<li style="--c:'+COL(i)+'"><div class="plot" aria-hidden="true">'+bar('a',a,i)+bar('b',b,i)+'</div><small aria-hidden="true">'+n.replace(' ','<br>')+'</small><span class="sr">'+n+': A '+a.pc(i)+'%, B '+b.pc(i)+'%</span></li>').join('')+'</ul></section>';
   }else{
-    const miss=!a.n&&!b.n?word+' A and '+word+' B have':word+' '+(a.n?'B':'A')+' has';
-    html+='</section><p class="empty">'+miss+' no '+what+'balls, so there is nothing to compare.</p>';
+    const miss=!a.clean&&!b.clean?word+' A and '+word+' B have':word+' '+(a.clean?'B':'A')+' has';
+    html+='</section><p class="empty">'+miss+' no clean '+what+'strikes, so there is no ball flight to compare.</p>';
+  }
+  if(a.all&&b.all){
+    const none=[['A',a],['B',b]].filter(x=>!x[1].mn).map(x=>word+' '+x[0]),part=[['A',a],['B',b]].filter(x=>x[1].mn&&x[1].mn<x[1].all);
+    html+='<section class="panel"><h3>Mishits</h3>'+(none.length===2?'':cmpTable(word,'% of all balls',a.mis.map((m,i)=>[m[0],a.mn?m[2]:null,b.mn?b.mis[i][2]:null])))+
+      (none.length?'<p class="cap" style="padding:4px 0 8px">Mishits not tracked in '+none.join(' or ')+'.</p>':'')+
+      part.map(x=>'<p class="cap" style="padding:4px 0 8px">'+word+' '+x[0]+': from the '+balls(x[1].mn)+' in sessions that tracked mishits.</p>').join('')+'</section>';
   }
   el.innerHTML=html+extra;
 }
