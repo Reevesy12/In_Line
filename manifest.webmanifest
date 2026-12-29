@@ -1,14 +1,14 @@
 {
-  "name": "On Line",
-  "short_name": "On Line",
+  "name": "On-Line",
+  "short_name": "On-Line",
   "description": "Driving range dispersion tracker",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0F3D2E",
-  "theme_color": "#0F3D2E",
+  "background_color": "#0b141c",
+  "theme_color": "#0b141c",
   "icons": [
     {
       "src": "icon-192.png",
