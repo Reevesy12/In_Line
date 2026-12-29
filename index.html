@@ -88,6 +88,12 @@ button:disabled{opacity:.4;cursor:default}
 .club-result h3 span{font-size:16px;font-weight:600;color:var(--muted)}
 .bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin-top:8px;list-style:none;padding:0}
 .bars li{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0}
+.bars li{padding-bottom:6px}
+.bars li:nth-child(n+3):nth-child(-n+5){background:#E8EBE9}
+.bars li:nth-child(3){border-radius:8px 0 0 8px}
+.bars li:nth-child(5){border-radius:0 8px 8px 0}
+.corr{font-size:18px;font-weight:600;line-height:1.35;margin-top:2px}
+.corr strong{font-weight:700}
 .plot{height:112px;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border-bottom:1.5px solid var(--ink)}
 .plot b{font-size:17px;font-weight:700;line-height:1.25}
 .plot b.zero{color:var(--muted);font-weight:500}
@@ -144,8 +150,6 @@ details[open] summary::before{transform:rotate(45deg) translate(-2px,-2px)}
 .delta{display:inline-block;border-radius:6px;padding:6px 12px;font-weight:700;font-size:18px;color:#fff;background:var(--mid);margin:10px 0 8px}
 .delta.up{background:var(--go)}.delta.down{background:var(--stop)}
 .pairs{margin:12px -8px 8px}
-.pairs li:nth-child(n+3):nth-child(-n+5){background:#E9F3ED}
-.pairs li{padding-bottom:6px}
 .pairs .plot{height:150px;flex-direction:row;align-items:flex-end;gap:2px}
 .pairs .plot>span{width:19px;display:flex;flex-direction:column;align-items:center}
 .pairs .plot b{font-size:14px;line-height:1.3}
@@ -153,7 +157,7 @@ details[open] summary::before{transform:rotate(45deg) translate(-2px,-2px)}
 .pairs .plot .b i{background:var(--c)}
 .legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:16px;margin-top:6px}
 .legend span{display:flex;align-items:center;gap:7px}
-.legend .band{width:16px;height:16px;background:#CFE5D8;border-radius:3px}
+.legend .band{width:16px;height:16px;background:#DADFDC;border-radius:3px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .empty{margin-top:18px}
 .note{background:#fff;border-left:5px solid var(--go);padding:12px 14px;margin-bottom:18px}
@@ -404,9 +408,14 @@ function misTable(o){
     o.mis.map(([n,v,p])=>'<tr><th scope="row">'+n+'</th><td>'+v+'</td><td>'+p+'%</td></tr>').join('')+'</tbody></table>'+
     (o.mn<o.all?'<p class="cap">From the '+balls(o.mn)+' in sessions that tracked mishits.</p>':'');
 }
-function results(sessions){
+/* Which way a club leans: Draw/Fade 1, Big Draw/Big Fade 2, Pull/Block 3. Left and right cancel out. */
+function aim(o){
+  const lean=[-3,-2,-1,0,1,2,3].reduce((n,w,i)=>n+w*o.a[i],0)/o.clean,size=Math.abs(lean);
+  return size<.25?'Aim at your target':'Aim '+(size<1?'slightly ':'')+(lean>0?'left':'right');
+}
+function results(sessions,advise){
   return CLUBS.map(c=>[c,stat(sessions,c[0])]).filter(([,o])=>o.all).map(([c,o])=>
-    '<section class="club-result"><h3>'+c[1]+'<span>'+balls(o.all)+'</span></h3>'+(o.clean?'<p class="cap">Ball flight, % of clean strikes</p><ul class="bars">'+SHOTS.map((n,i)=>{
+    '<section class="club-result"><h3>'+c[1]+'<span>'+balls(o.all)+'</span></h3>'+(o.clean?'<p class="corr">Playing Corridor: <strong>'+o.play+'%</strong></p>'+(advise?'<p class="corr">On the course: <strong>'+aim(o)+'</strong></p>':'')+'<ul class="bars">'+SHOTS.map((n,i)=>{
       const v=o.a[i];
       return '<li style="--c:'+COL(i)+'"><div class="plot"><b class="'+(v?'':'zero')+'">'+o.pc(i)+'%</b>'+(v?'<i style="height:'+Math.max(2,v/o.clean*86)+'px"></i>':'')+'</div><small>'+n.replace(' ','<br>')+'</small></li>'}).join('')+'</ul>':'<p class="cap">No clean strikes, so there is no ball flight to show.</p>')+
     misTable(o)+'</section>').join('');
@@ -447,7 +456,7 @@ function pageAll(){
     const {from,to}=range,el=$('#out');
     if(from&&to&&from>to){el.innerHTML='<p class="err" role="alert">The From date is after the To date. Change one of them.</p>';return}
     const ss=db.sessions.filter(s=>s.shots.length&&(!from||s.date>=from)&&(!to||s.date<=to)),lim=from||to;
-    el.innerHTML=(lim?'<button class="link" id="clr">Clear dates</button>':'')+(ss.length?'<p style="margin-top:'+(lim?0:14)+'px">'+balls(total(ss))+' from '+ss.length+(ss.length===1?' session':' sessions')+'</p>'+results(ss)
+    el.innerHTML=(lim?'<button class="link" id="clr">Clear dates</button>':'')+(ss.length?'<p style="margin-top:'+(lim?0:14)+'px">'+balls(total(ss))+' from '+ss.length+(ss.length===1?' session':' sessions')+'</p>'+results(ss,true)
       :'<p class="empty">'+(lim?'No balls recorded between these dates.':'Your averages for each club appear here once you have hit some balls.')+'</p>');
     if(lim)$('#clr').onclick=()=>{range={from:'',to:''};pageAll()};
   };
@@ -514,7 +523,7 @@ function compareOut(){
   }
   const a=stat(A,cmp.club),b=stat(B,cmp.club),sess=n=>n+(n===1?' session':' sessions');
   const col=(k,c)=>'<div><h3><span class="key '+k.toLowerCase()+'"></span>'+word+' '+k+'</h3><p>'+balls(c.all)+'</p><p class="sub">'+sess(c.used)+'</p><p class="big">'+(c.clean?c.play+'%':'–')+'</p></div>';
-  let html=warn+'<section class="panel"><div class="stats">'+col('A',a)+col('B',b)+'</div><p><strong>Playable Corridor</strong> <span class="sub">(Draw + Straight + Fade)</span></p>';
+  let html=warn+'<section class="panel"><div class="stats">'+col('A',a)+col('B',b)+'</div><p><strong>Playing Corridor</strong> <span class="sub">(Draw + Straight + Fade)</span></p>';
   if(a.clean&&b.clean){
     const d=b.play-a.play;
     html+='<span class="delta '+(d>0?'up':d<0?'down':'')+'">'+(d>0?'+'+d+'% more playable':d<0?-d+'% less playable':'No change')+'</span></section>';
@@ -522,7 +531,7 @@ function compareOut(){
       cmpTable(word,'% of clean strikes',['Left','Straight','Right'].map((n,i)=>[n,a.side[i],b.side[i],COL(i*3)]))+'</section>';
     const top=Math.max(...a.a.slice(0,7).map(v=>v/a.clean),...b.a.slice(0,7).map(v=>v/b.clean));
     const bar=(k,c,i)=>'<span class="'+k+'"><b class="'+(c.a[i]?'':'zero')+'">'+c.pc(i)+'</b>'+(c.a[i]?'<i style="height:'+Math.max(4,c.a[i]/c.clean/top*124)+'px"></i>':'')+'</span>';
-    html+='<section class="panel"><h3>'+(what||'All Clubs ')+'dispersion, % of clean strikes</h3><div class="legend"><span><i class="key"></i>'+word+' A</span><span><i class="key b"></i>'+word+' B</span><span><i class="band"></i>Playable</span></div><ul class="bars pairs">'+
+    html+='<section class="panel"><h3>'+(what||'All Clubs ')+'dispersion, % of clean strikes</h3><div class="legend"><span><i class="key"></i>'+word+' A</span><span><i class="key b"></i>'+word+' B</span><span><i class="band"></i>Playing Corridor</span></div><ul class="bars pairs">'+
       SHOTS.map((n,i)=>'<li style="--c:'+COL(i)+'"><div class="plot" aria-hidden="true">'+bar('a',a,i)+bar('b',b,i)+'</div><small aria-hidden="true">'+n.replace(' ','<br>')+'</small><span class="sr">'+n+': A '+a.pc(i)+'%, B '+b.pc(i)+'%</span></li>').join('')+'</ul></section>';
   }else{
     const miss=!a.clean&&!b.clean?word+' A and '+word+' B have':word+' '+(a.clean?'B':'A')+' has';
