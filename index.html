@@ -92,6 +92,21 @@ button:disabled{opacity:.4;cursor:default}
 .bars li:nth-child(n+3):nth-child(-n+5){background:#E8EBE9}
 .bars li:nth-child(3){border-radius:8px 0 0 8px}
 .bars li:nth-child(5){border-radius:0 8px 8px 0}
+.rank{background:#fff;border-top:3px solid var(--ink);padding:12px 10px 6px;margin-top:18px}
+.rank h3{font-size:21px;font-weight:700;line-height:1.2}
+.rank h4{font-size:16px;font-weight:600;color:var(--muted);padding:14px 4px 6px;border-top:1px solid var(--line)}
+.rank h3+h4{border-top:0;padding-top:8px}
+.rank ol{list-style:none;padding:0}
+.rank .row{display:grid;grid-template-columns:22px minmax(0,1fr) 84px 62px;gap:6px;align-items:center;width:100%;padding:0 4px;text-align:right}
+.rank .hd{color:var(--muted);font-weight:600;font-size:15px;line-height:1.15;padding:8px 4px 6px;align-items:end}
+.rank button.row{min-height:46px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.rank button.row:active{background:#E8EBE9}
+.rank .row>:nth-child(1){text-align:left;color:var(--muted)}
+.rank .row>:nth-child(2){text-align:left}
+.rank button.row>:nth-child(2){font-weight:700;color:var(--go)}
+.rank button.row>:nth-child(3){font-weight:700;font-size:18px}
+.club-result{scroll-margin-top:12px}
+.club-result h3:focus{outline:0}
 .corr{font-size:18px;font-weight:600;line-height:1.35;margin-top:2px}
 .corr strong{font-weight:700}
 .plot{height:112px;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border-bottom:1.5px solid var(--ink)}
@@ -413,9 +428,26 @@ function aim(o){
   const lean=[-3,-2,-1,0,1,2,3].reduce((n,w,i)=>n+w*o.a[i],0)/o.clean,size=Math.abs(lean);
   return size<.25?'Aim at your target':'Aim '+(size<1?'slightly ':'')+(lean>0?'left':'right');
 }
+/* Highest Playing Corridor first; ties go to the club with more clean strikes. Mishits are left out. */
+function ranking(list,min){
+  const hit=list.filter(([,o])=>o.clean).sort((x,y)=>y[1].play-x[1].play||y[1].clean-x[1].clean);
+  if(!hit.length)return '';
+  const row=n=>([c,o],i)=>'<li><button class="row" data-go="'+c[0]+'"><span>'+(n?i+1:'')+'</span><span>'+c[1]+'</span><span>'+o.play+'%</span><span>'+o.clean+'</span></button></li>';
+  const yes=hit.filter(x=>x[1].clean>=min),no=hit.filter(x=>x[1].clean<min);
+  return '<section class="rank"><h3>Club Ranking</h3>'+
+    (yes.length?'<div class="row hd" aria-hidden="true"><span></span><span>Club</span><span>Playing Corridor</span><span>Clean strikes</span></div><ol>'+yes.map(row(true)).join('')+'</ol>':'')+
+    (no.length?'<h4>Not enough balls to rank (min '+min+')</h4><ol>'+no.map(row(false)).join('')+'</ol>':'')+'</section>';
+}
+$('#main').addEventListener('click',e=>{
+  const b=e.target.closest('[data-go]');if(!b)return;
+  const s=document.getElementById('club-'+b.dataset.go);
+  s.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  s.querySelector('h3').focus({preventScroll:true});
+});
 function results(sessions,advise){
-  return CLUBS.map(c=>[c,stat(sessions,c[0])]).filter(([,o])=>o.all).map(([c,o])=>
-    '<section class="club-result"><h3>'+c[1]+'<span>'+balls(o.all)+'</span></h3>'+(o.clean?'<p class="corr">Playing Corridor: <strong>'+o.play+'%</strong></p>'+(advise?'<p class="corr">On the course: <strong>'+aim(o)+'</strong></p>':'')+'<ul class="bars">'+SHOTS.map((n,i)=>{
+  const list=CLUBS.map(c=>[c,stat(sessions,c[0])]).filter(([,o])=>o.all);
+  return ranking(list,advise?10:5)+list.map(([c,o])=>
+    '<section class="club-result" id="club-'+c[0]+'"><h3 tabindex="-1">'+c[1]+'<span>'+balls(o.all)+'</span></h3>'+(o.clean?'<p class="corr">Playing Corridor: <strong>'+o.play+'%</strong></p>'+(advise?'<p class="corr">On the course: <strong>'+aim(o)+'</strong></p>':'')+'<ul class="bars">'+SHOTS.map((n,i)=>{
       const v=o.a[i];
       return '<li style="--c:'+COL(i)+'"><div class="plot"><b class="'+(v?'':'zero')+'">'+o.pc(i)+'%</b>'+(v?'<i style="height:'+Math.max(2,v/o.clean*86)+'px"></i>':'')+'</div><small>'+n.replace(' ','<br>')+'</small></li>'}).join('')+'</ul>':'<p class="cap">No clean strikes, so there is no ball flight to show.</p>')+
     misTable(o)+'</section>').join('');
@@ -447,7 +479,7 @@ function pageSession(id){
     '<button class="btn danger">Delete session</button></div>';
   $('#en').onclick=()=>editNotes(id,()=>{const y=$('#main').scrollTop;pageSession(id);$('#main').scrollTop=y});
   $('.danger').onclick=()=>ask('Delete this session?','<p>'+nice(s.date)+' at '+esc(s.location)+', '+balls(s.shots.length)+'. It will also be taken out of your All Time Averages. This cannot be undone.</p>',
-    [['Delete session','danger',()=>{db.sessions=db.sessions.filter(x=>x.id!==id);if(save())location.hash='sessions'}],['Keep it','plain']]);
+    [['Keep session',''],['Yes, delete it','danger',()=>{db.sessions=db.sessions.filter(x=>x.id!==id);if(save())location.hash='sessions'}]]);
 }
 function pageAll(){
   head('All Time Averages');
