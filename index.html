@@ -65,8 +65,10 @@ input[type=date]{padding:0 8px;font-size:16px;min-width:0}
 .meta #ft{color:var(--ink);font-weight:600}
 .meta #ft:empty{display:none}
 .meta button{min-height:40px;padding:0 10px;border-radius:8px;color:var(--go);font-weight:700;flex:none}
-.clubs{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;padding:4px 12px 10px;flex:none}
+.clubs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;padding:4px 12px 10px;flex:none}
 .club{height:46px;border-radius:8px;background:#fff;border:1.5px solid var(--line);font-weight:700;font-size:17px;padding:0}
+.club small{display:block;font-size:14px;font-weight:600}
+.club:has(small){line-height:1.05}
 .club[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
 .turf{flex:1;min-height:130px;background:linear-gradient(var(--turf-2),var(--turf));position:relative;overflow:hidden}
 .turf svg{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -146,9 +148,8 @@ details[open] summary::before{transform:rotate(45deg) translate(-2px,-2px)}
 .panel dd{margin:0 0 4px;overflow-wrap:anywhere}
 /* compare */
 .pills{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line);padding:10px 12px}
-.pills>div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;max-width:536px;margin:0 auto}
-.pills .club{height:42px}
-.pills .club:first-child{grid-column:span 2}
+.pills>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;max-width:536px;margin:0 auto}
+.pills .club{height:40px}
 .seg{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--turf);border-radius:8px;overflow:hidden;background:#fff}
 .seg button{min-height:48px;font-weight:600;padding:4px 6px;line-height:1.15}
 .seg button[aria-pressed=true]{background:var(--turf);color:#fff}
@@ -199,7 +200,7 @@ dialog .btn+.btn{margin-top:10px}
 <script>
 'use strict';
 const KEY='on-line-range-v1';
-const CLUBS=[['DR','Driver'],['3H','3 Hybrid'],['4i','4 Iron'],['5i','5 Iron'],['6i','6 Iron'],['7i','7 Iron'],['8i','8 Iron'],['9i','9 Iron'],['PW','Pitching Wedge'],['GW','Gap Wedge'],['SW','Sand Wedge'],['LW','Lob Wedge']];
+const CLUBS=[['DR','Driver'],['3HT','3 Hybrid (Tee)'],['3H','3 Hybrid'],['4iT','4 Iron (Tee)'],['4i','4 Iron'],['5i','5 Iron'],['6i','6 Iron'],['7i','7 Iron'],['8i','8 Iron'],['9i','9 Iron'],['PW','Pitching Wedge'],['GW','Gap Wedge'],['SW','Sand Wedge'],['LW','Lob Wedge']];
 const SHOTS=['Pull','Big Draw','Draw','Straight','Fade','Big Fade','Block'];
 /* Mishits are stored as shots 7, 8 and 9. A session has mis:true if mishits could be recorded in it. */
 const MIS=['Thinned','Chunked','Shank'];
@@ -207,6 +208,8 @@ const shotName=i=>i<7?SHOTS[i]:MIS[i-7];
 const WINDS=['Behind','Left to Right','Headwind','Right to Left','No wind'];
 const COL=i=>i<3?'var(--left)':i>3?'var(--right)':'var(--mid)';
 const LIGHT=i=>i<3?'#9CCBFF':i>3?'#FFC08A':'#FFFFFF';
+/* Button label: Tee clubs go on two lines */
+const clubKey=c=>c.endsWith('T')?c.slice(0,-1)+'<small>Tee</small>':c;
 const clubName=c=>(CLUBS.find(x=>x[0]===c)||[c,c])[1];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,m=>'&#'+m.charCodeAt(0)+';');
@@ -363,7 +366,7 @@ function refreshHit(hitIdx){
 function pageHit(s){
   head(nice(s.date),null,'<button class="end">End Session</button>');
   $('#main').innerHTML='<div class="hit"><div class="meta"><div><span id="wt"></span><span id="ft"></span></div><button id="wind" aria-label="Change wind">Wind</button><button id="nts" aria-label="Main feel and session notes">Notes</button></div>'+
-    '<div class="clubs" role="group" aria-label="Club">'+CLUBS.map(c=>'<button class="club" data-c="'+c[0]+'" aria-label="'+c[1]+'">'+c[0]+'</button>').join('')+'</div>'+
+    '<div class="clubs" role="group" aria-label="Club">'+CLUBS.map(c=>'<button class="club" data-c="'+c[0]+'" aria-label="'+c[1]+'">'+clubKey(c[0])+'</button>').join('')+'</div>'+
     '<div class="turf"><svg aria-hidden="true"></svg><div class="name"></div><div class="balls"></div></div>'+
     '<div class="shots" role="group" aria-label="Ball flight">'+SHOTS.map((n,i)=>'<button class="shot" data-i="'+i+'" style="--c:'+COL(i)+'">'+n.replace(' ','<br>')+'</button>').join('')+'</div>'+
     '<div class="under" role="group" aria-label="Mishits and undo">'+MIS.map((n,i)=>'<button class="mis" data-i="'+(7+i)+'">'+n+'<span>0</span></button>').join('')+'<button id="undo">Undo</button></div><p id="last" class="sr" role="status"></p></div>';
@@ -527,7 +530,7 @@ function pageCompare(){
         ss.map(s=>'<option value="'+s.id+'"'+(s.id===cmp.ids[k]?' selected':'')+'>'+esc(nice(s.date)+' '+time(s.start)+', '+clip(s.location,30)+(feelOf(s)?', '+clip(feelOf(s),45):''))+'</option>').join('')+'</select></div>').join('');
     }
   }
-  $('#main').innerHTML='<div class="pills"><div role="group" aria-label="Club">'+[['ALL','All Clubs'],...CLUBS].map(c=>'<button class="club" data-c="'+c[0]+'" aria-label="'+c[1]+'" aria-pressed="'+(cmp.club===c[0])+'">'+(c[0]==='ALL'?c[1]:c[0])+'</button>').join('')+'</div></div>'+
+  $('#main').innerHTML='<div class="pills"><div role="group" aria-label="Club">'+[['ALL','All Clubs'],...CLUBS].map(c=>'<button class="club" data-c="'+c[0]+'" aria-label="'+c[1]+'" aria-pressed="'+(cmp.club===c[0])+'">'+(c[0]==='ALL'?'All<small>Clubs</small>':clubKey(c[0]))+'</button>').join('')+'</div></div>'+
     '<div class="page" style="padding-top:14px"><div class="seg" role="group" aria-label="What to compare">'+seg('dates','Compare 2 Date Ranges')+seg('sessions','Compare 2 Sessions')+'</div>'+pick+'<div id="out"></div></div>';
   document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{cmp.club=b.dataset.c;document.querySelectorAll('[data-c]').forEach(x=>x.setAttribute('aria-pressed',x===b));compareOut()});
   document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{cmp.mode=b.dataset.m;pageCompare()});
